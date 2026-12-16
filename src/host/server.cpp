@@ -1,0 +1,113 @@
+#include "server.h"
+#include "mounts.h"
+#include <sddl.h>
+
+namespace host {
+namespace {
+constexpr DWORD limit = 1u << 20;
+constexpr DWORD transferTimeout = 10000;
+
+User identify(HANDLE pipe) {
+    if (!ImpersonateNamedPipeClient(pipe)) fail("Cannot identify caller");
+    HANDLE raw = nullptr;
+    const BOOL ok = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY | TOKEN_IMPERSONATE, TRUE, &raw);
+    const auto status = GetLastError();
+    if (!RevertToSelf()) std::terminate();
+    if (!ok) fail("Cannot open caller token", status);
+    User caller{Handle(raw), {}};
+    SECURITY_IMPERSONATION_LEVEL level{};
+    DWORD size = 0;
+    if (!GetTokenInformation(raw, TokenImpersonationLevel, &level, sizeof(level), &size) || level < SecurityImpersonation)
+        throw std::runtime_error("The client must allow impersonation for local file access");
+    alignas(TOKEN_USER) BYTE buffer[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
+    if (!GetTokenInformation(raw, TokenUser, buffer, sizeof(buffer), &size)) fail("Cannot identify user");
+    LPWSTR sid = nullptr;
+    if (!ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(buffer)->User.Sid, &sid)) fail("Cannot identify SID");
+    std::unique_ptr<wchar_t, decltype(&LocalFree)> guard(sid, LocalFree);
+    caller.sid = sid;
+    return caller;
+}
+
+Handle listener(const wchar_t* name) {
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
+        L"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)", SDDL_REVISION_1, &descriptor, nullptr)) fail("Pipe permissions");
+    std::unique_ptr<void, decltype(&LocalFree)> guard(descriptor, LocalFree);
+    SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), descriptor, FALSE};
+    return handle(CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE | FILE_FLAG_OVERLAPPED,
+        PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+        1, limit, limit, 0, &security), "Cannot start mount host");
+}
+
+struct Operation {
+    HANDLE pipe;
+    HANDLE stop;
+    Handle event = handle(CreateEventW(nullptr, TRUE, FALSE, nullptr), "Pipe event");
+    OVERLAPPED state{};
+    DWORD bytes = 0;
+
+    OVERLAPPED* start() {
+        state = {};
+        state.hEvent = event.get();
+        bytes = 0;
+        return &state;
+    }
+
+    DWORD wait(BOOL ok, DWORD timeout = transferTimeout) {
+        if (ok) return ERROR_SUCCESS;
+        DWORD status = GetLastError();
+        if (status != ERROR_IO_PENDING) return status;
+        HANDLE handles[] = {stop, event.get()};
+        const DWORD result = WaitForMultipleObjects(2, handles, FALSE, timeout);
+        if (result == WAIT_OBJECT_0 + 1) return GetOverlappedResult(pipe, &state, &bytes, FALSE) ? ERROR_SUCCESS : GetLastError();
+        (void)CancelIoEx(pipe, &state);
+        (void)GetOverlappedResult(pipe, &state, &bytes, TRUE);
+        return result == WAIT_TIMEOUT ? ERROR_TIMEOUT : ERROR_OPERATION_ABORTED;
+    }
+};
+}
+
+void serve(const wchar_t* name, HANDLE stop, DWORD idle, void (*ready)()) {
+    auto pipe = listener(name);
+    Operation op{pipe.get(), stop};
+    Mounts mounts;
+    std::string buffer(limit, '\0');
+    if (ready) ready();
+    auto idleSince = GetTickCount64();
+    while (WaitForSingleObject(stop, 0) == WAIT_TIMEOUT) {
+        DWORD timeout = INFINITE;
+        const bool wasEmpty = mounts.empty();
+        if (wasEmpty && idle != INFINITE) {
+            const auto elapsed = GetTickCount64() - idleSince;
+            if (elapsed >= idle) break;
+            timeout = idle - static_cast<DWORD>(elapsed);
+        }
+        auto status = op.wait(ConnectNamedPipe(pipe.get(), op.start()), timeout);
+        if (status == ERROR_TIMEOUT || status == ERROR_OPERATION_ABORTED) break;
+        if (status == ERROR_SUCCESS || status == ERROR_PIPE_CONNECTED) {
+            status = op.wait(ReadFile(pipe.get(), buffer.data(), limit, &op.bytes, op.start()));
+            if (status == ERROR_SUCCESS || status == ERROR_MORE_DATA) {
+                Json response;
+                try {
+                    if (status == ERROR_MORE_DATA) throw std::invalid_argument("Request exceeds 1 MiB");
+                    auto user = identify(pipe.get());
+                    auto request = Json::parse(buffer.begin(), buffer.begin() + op.bytes);
+                    response = mounts.dispatch(request, user);
+                } catch (const std::exception& e) {
+                    response = failure(e);
+                }
+                auto reply = response.dump(-1, ' ', false, Json::error_handler_t::replace);
+                if (reply.size() > limit) reply = R"({"ok":false,"error":"Reply exceeds 1 MiB"})";
+                if (op.wait(WriteFile(pipe.get(), reply.data(), static_cast<DWORD>(reply.size()), &op.bytes, op.start())) == ERROR_SUCCESS) {
+                    char eof;
+                    (void)op.wait(ReadFile(pipe.get(), &eof, 1, &op.bytes, op.start()));
+                }
+            }
+        } else if (status != ERROR_NO_DATA && status != ERROR_BROKEN_PIPE && status != ERROR_PIPE_NOT_CONNECTED) {
+            fail("Cannot accept connection", status);
+        }
+        (void)DisconnectNamedPipe(pipe.get());
+        if (!wasEmpty && mounts.empty()) idleSince = GetTickCount64();
+    }
+}
+}

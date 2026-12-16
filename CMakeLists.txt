@@ -11,6 +11,7 @@ add_compile_options(/utf-8 /permissive- /W4 /EHsc /MP)
 include_directories(src)
 
 include(CTest)
+option(SGFSCRYPT_MOUNTER "Build the Windows mount host" ON)
 
 function(single_header name path url digest)
     set(root "${CMAKE_BINARY_DIR}/include")
@@ -26,4 +27,14 @@ if(BUILD_TESTING)
         https://raw.githubusercontent.com/doctest/doctest/v2.4.12/doctest/doctest.h
         94029a7d32da24a56249658147dbd2b33ff0b9ed665295cbbaf19aafff5b0ced)
     add_subdirectory(tests/core)
+endif()
+if(SGFSCRYPT_MOUNTER)
+    single_header(nlohmann_json nlohmann/json.hpp
+        https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp
+        aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63)
+    add_subdirectory(src/disk)
+    add_subdirectory(src/host)
+    if(BUILD_TESTING)
+        add_subdirectory(tests/host)
+    endif()
 endif()
