@@ -1,0 +1,18 @@
+{
+  "mounts": [
+    {
+      "image": "app/update.app",
+      "parents": ["app/base.app"],
+      "at": "X:"
+    },
+    {
+      "image": "options/A001.opt",
+      "at": "C:\\Mount\\Option\\A001"
+    },
+    {
+      "image": "system.pack",
+      "mode": "image",
+      "at": "Y:"
+    }
+  ]
+}

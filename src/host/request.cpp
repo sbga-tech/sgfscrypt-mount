@@ -216,7 +216,9 @@ Json info(const Request& request) {
         result["parents"] = names(request.parents);
     } else {
         auto metadata = sgfscrypt::inspect(request.image.wstring());
-        result.update(Json{{"type", metadata.type}, {"game", metadata.game}, {"platform", metadata.platform},
+        if (metadata.type != "pack" || metadata.game.find_first_not_of(" -") != std::string::npos)
+            result["game"] = metadata.game;
+        result.update(Json{{"type", metadata.type}, {"platform", metadata.platform},
             {"version", metadata.version}, {"base", metadata.base}, {"date", metadata.date}, {"size", metadata.size}});
         try {
             auto image = open_image(request.image, metadata);

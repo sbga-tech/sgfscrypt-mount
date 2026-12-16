@@ -45,6 +45,21 @@ TEST_CASE("An update can be inspected as an image without its base") {
     CHECK_THROWS_AS(resolve(request, header), std::invalid_argument);
 }
 
+TEST_CASE("Pack info reports the header platform without an empty game identifier") {
+    TempDir dir;
+    const auto path = dir.path() / "renamed.pack";
+    Spec pack;
+    pack.type = "pack";
+    for (auto [platform, game] : {std::pair{"ACA", "----"}, std::pair{"AAV", "    "}}) {
+        pack.platform = platform;
+        pack.game = game;
+        write(path, build(pack));
+        const auto fields = info(parse_request({{"image", text(path)}})).at("info");
+        CHECK(fields.at("platform") == platform);
+        CHECK_FALSE(fields.contains("game"));
+    }
+}
+
 TEST_CASE("Pack parents follow platform, timestamp and nearest-to-base dependencies") {
     TempDir dir;
     auto extra = dir.path() / "search";

@@ -1,0 +1,91 @@
+<Window x:Class="SgFscrypt.Gui.MountWindow" x:DataType="gui:MountModel"
+        xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gui="using:SgFscrypt.Gui" Width="540" MinWidth="460" SizeToContent="Height" MaxHeight="700"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Title="{Binding Title}">
+  <Window.Styles>
+    <Style Selector="TextBlock.label">
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </Window.Styles>
+  <Grid x:Name="Form" RowDefinitions="*,Auto,Auto">
+    <ScrollViewer>
+      <StackPanel Margin="20,20,20,12" Spacing="16">
+        <Border Classes="card" Padding="16,14">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+            <Path Classes="glyph" Width="25" Height="25" Data="{StaticResource DiskIcon}" />
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock Classes="title" Text="{Binding FileName}" TextWrapping="Wrap" />
+              <TextBlock Classes="detail" Text="{Binding Folder}" ToolTip.Tip="{Binding Folder}" TextTrimming="PathSegmentEllipsis" />
+              <TextBlock Text="{Binding Details}" Foreground="{StaticResource Accent}" TextWrapping="Wrap" FontSize="13" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" TextWrapping="Wrap" Foreground="#8B4E00" />
+        <StackPanel IsVisible="{Binding HasMode}" Orientation="Horizontal" Spacing="22">
+          <RadioButton GroupName="Mode" IsChecked="{Binding Contents, Mode=OneWay}" Content="Contents" IsCheckedChanged="ChangeMode" />
+          <RadioButton x:Name="ImageMode" GroupName="Mode" IsChecked="{Binding !Contents, Mode=OneWay}" Content="Image" IsCheckedChanged="ChangeMode" />
+        </StackPanel>
+        <StackPanel Spacing="6">
+          <TextBlock Classes="label" Text="Drive or folder" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox x:Name="Destination" AutomationProperties.Name="Drive or folder" TextChanged="Validate"
+                     PlaceholderText="X: or a local folder" />
+            <Button Grid.Column="1" Content="Browse…" Click="PickFolder" />
+          </Grid>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding ShowParent}" Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Classes="label" Text="{Binding ParentLabel}" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Content="{Binding ParentAction}" Click="PickParent" />
+          </Grid>
+          <ComboBox x:Name="Parents" IsVisible="{Binding HasChoices}" ItemsSource="{Binding Choices}"
+                    AutomationProperties.Name="Parent image" PlaceholderText="Choose a parent" SelectionChanged="SelectParent" />
+          <ItemsControl IsVisible="{Binding HasParents}" ItemsSource="{Binding Info.Parents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <TextBlock Classes="detail" Text="{Binding .}" ToolTip.Tip="{Binding .}" TextTrimming="PathSegmentEllipsis" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <StackPanel IsVisible="{Binding HasDisks}" Spacing="6">
+          <TextBlock Classes="label" Text="Virtual hard disk" />
+          <ComboBox x:Name="Disks" ItemsSource="{Binding Disks}" PlaceholderText="Choose a virtual hard disk"
+                    AutomationProperties.Name="Virtual hard disk" SelectionChanged="Validate" />
+        </StackPanel>
+        <Expander x:Name="Advanced" Header="Advanced" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <StackPanel Spacing="8">
+            <StackPanel Spacing="6" IsVisible="{Binding Contents}">
+              <TextBlock Classes="label" Text="Child disk" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox x:Name="Child" AutomationProperties.Name="Child disk" PlaceholderText="Optional VHD or VHDX" />
+                <Button Grid.Column="1" Content="Browse…" Click="PickChild" />
+              </Grid>
+            </StackPanel>
+            <CheckBox x:Name="Credentials" IsCheckedChanged="Validate" Content="Use another account for a network share" />
+            <StackPanel Spacing="8" IsVisible="{Binding #Credentials.IsChecked}">
+              <TextBox x:Name="NetworkPath" AutomationProperties.Name="Network path" PlaceholderText="Network path" />
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                <TextBox x:Name="UserName" AutomationProperties.Name="User name" PlaceholderText="User name" />
+                <TextBox Grid.Column="1" x:Name="Password" AutomationProperties.Name="Password" PlaceholderText="Password" PasswordChar="●" />
+              </Grid>
+              <Button Content="Connect" Click="Connect" HorizontalAlignment="Right" />
+            </StackPanel>
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Grid.Row="1" MaxHeight="90" IsVisible="False" x:Name="MessageArea" Margin="20,0,20,12">
+      <TextBlock x:Name="Message" Classes="error" />
+    </ScrollViewer>
+    <Border Grid.Row="2" Padding="20,14" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <TextBlock x:Name="Status" Classes="detail" VerticalAlignment="Center" />
+        <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="Cancel" MinWidth="86" />
+        <Button Grid.Column="2" x:Name="Submit" Classes="accent" Content="Mount" IsDefault="True"
+                IsEnabled="False" MinWidth="94" Click="Mount" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>
