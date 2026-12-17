@@ -1,6 +1,6 @@
 <Window x:Class="SgFscrypt.Gui.MainWindow" Title="sgfscrypt-mount"
         xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:gui="using:SgFscrypt.Gui" Width="640" Height="484" MinWidth="510" MinHeight="280"
+        xmlns:gui="using:SgFscrypt.Gui" Width="640" Height="484" MinWidth="550" MinHeight="280"
         WindowStartupLocation="CenterScreen" DragDrop.AllowDrop="True">
   <Window.Styles>
     <Style Selector="Border#DropArea">
@@ -32,10 +32,11 @@
     <ScrollViewer Grid.Row="1" MaxHeight="70" IsVisible="False" x:Name="MessageArea" Margin="0,12,0,0">
       <TextBlock x:Name="Message" Classes="error" />
     </ScrollViewer>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,16,0,10">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,16,0,10">
       <TextBlock Classes="title" Text="Active mounts" VerticalAlignment="Center" />
-      <Button x:Name="UnmountAllButton" Grid.Column="1" Classes="row-action" IsEnabled="False"
-              Content="Unmount all" Click="UnmountAll" />
+      <Button Grid.Column="1" Classes="row-action" Content="File associations…" Click="Associations" />
+      <Button Grid.Column="2" x:Name="SaveButton" Classes="row-action" IsEnabled="False" Content="Save profile…" Click="SaveProfile" />
+      <Button x:Name="UnmountAllButton" Grid.Column="3" Classes="row-action" IsEnabled="False" Content="Unmount all" Click="UnmountAll" />
     </Grid>
     <Grid Grid.Row="3">
       <Border x:Name="Empty" Classes="card">

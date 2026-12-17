@@ -34,6 +34,7 @@ if (request.Candidates is not [source, parent])
     throw new InvalidOperationException("The batch lost a parent candidate.");
 
 Capture(new MainWindow(), "empty");
+Capture(new AssociationsWindow(), "associations");
 var active = new MainWindow();
 active.ShowMounts([
     new MountedImage { Image = source, Mode = "contents", At = destination, Vhd = "System.vhd", Parents = [first, parent] },
@@ -51,16 +52,21 @@ Capture(active, "active");
 var info = new ImageInfo
 {
     Image = source, Type = "app", Version = "1.30", Size = 12L << 30, Game = "ABCD", Date = "2025-12-10",
-    Filesystem = "NTFS", Destination = destination, Missing = "1.00", Parents = [parent]
+    Filesystem = "NTFS", Destination = destination, ImageDestination = destination + "_Image", Missing = "1.00", Parents = [parent]
 };
 var missing = new MountModel(request, 1, images.Count) { Info = info };
 if (missing.CanMount || missing.WithParent(first).Parents is not [first, parent])
     throw new InvalidOperationException("A missing ancestor must be resolved before the nearer parent.");
 Capture(new MountWindow(missing), "missing");
+var needsKey = missing with { Info = info with { Warning = "No key for ABCD. Put keys.json beside sgfscrypthost.exe or in C:\\ProgramData\\sgfscrypt.", Missing = "" } };
+if (needsKey.CanMount) throw new InvalidOperationException("The mount dialog must wait for the missing key.");
+Capture(new MountWindow(needsKey), "key");
 var selection = new MountWindow(missing);
 selection.Show();
 selection.GetVisualDescendants().OfType<RadioButton>().Single(r => r.Content is "Image").IsChecked = true;
 var selected = (MountModel)selection.DataContext!;
+if (selection.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "Destination").Text != info.ImageDestination)
+    throw new InvalidOperationException("Switching to Image must update the suggested folder.");
 if (!selected.CanMount || selected.ForMount(destination, null, null) is not { Mode: "image", Parents: [] })
     throw new InvalidOperationException("Selecting Image without a click must bypass missing parents.");
 selection.Close();

@@ -4,7 +4,8 @@ using System.Text;
 using System.Text.Json;
 using SgFscrypt.Client;
 
-var root = new RootCommand("Open APP, OPT, PACK, VHD and VHDX files or JSON profiles read-only.");
+var root = new RootCommand("Open APP, OPT, PACK, VHD and VHDX files or JSON profiles read-only.\n" +
+    "WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos\nhttps://github.com/winfsp/winfsp");
 root.Subcommands.Add(FileCommand(true));
 root.Subcommands.Add(FileCommand(false));
 var list = new Command("list", "Show mounted images and their locations.");

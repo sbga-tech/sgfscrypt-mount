@@ -6,4 +6,7 @@
     <IsAotCompatible>true</IsAotCompatible>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+  <ItemGroup>
+    <Content Include="../../build/native/src/host/$(Configuration)/sgfscrypthost.exe" Link="sgfscrypthost.exe" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

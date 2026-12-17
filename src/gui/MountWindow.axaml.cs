@@ -7,6 +7,16 @@ namespace SgFscrypt.Gui;
 
 public sealed partial class MountWindow : Window
 {
+    private bool editing;
+    private string[] diskChoices = [];
+
+    internal static Task<MountRequest?> EditAsync(Window owner, MountRequest request, string[]? disks = null)
+    {
+        var window = new MountWindow(new MountModel(request, 1, 1)) { editing = true, diskChoices = disks ?? [] };
+        window.Submit.Content = "Apply";
+        return window.ShowDialog<MountRequest?>(owner);
+    }
+
     private MountModel Model
     {
         get => (MountModel)DataContext!;
@@ -73,13 +83,16 @@ public sealed partial class MountWindow : Window
 
     private Task InspectAsync(MountRequest request) => RunAsync("Reading image…", () => ReadAsync(request));
 
-    private async Task ReadAsync(MountRequest request)
+    private async void Retry(object? sender, RoutedEventArgs e) => await InspectAsync(Model.Request);
+
+    private void ShowInfo(MountRequest request, ImageInfo info)
     {
-        var info = await MountClient.InfoAsync(request);
-        if (string.IsNullOrEmpty(Destination.Text))
+        if (string.IsNullOrEmpty(Destination.Text) || (Model.Request.At is null && Destination.Text == Model.Info?.Destination))
             Destination.Text = info.Destination;
-        Model = Model with { Request = request, Info = info, Disks = [] };
+        Model = Model with { Request = request, Info = info, Disks = request.Mode == "image" ? [] : diskChoices };
     }
+
+    private async Task ReadAsync(MountRequest request) => ShowInfo(request, await MountClient.InfoAsync(request));
 
     private async void ChangeMode(object? sender, RoutedEventArgs e)
     {
@@ -88,9 +101,16 @@ public sealed partial class MountWindow : Window
         var mode = sender == ImageMode ? "image" : "contents";
         if (mode == model.Request.Mode)
             return;
-        Model = model with { Request = model.Request with { Mode = mode }, Info = mode == "image" ? model.Info : null, Disks = [] };
-        if (Model.Info is null)
-            await InspectAsync(Model.Request);
+        var request = model.Request with { Mode = mode };
+        if (mode == "image" && model.Info is { } info)
+            ShowInfo(request, info with { Destination = info.ImageDestination });
+        else
+        {
+            if (model.Request.At is null && Destination.Text == model.Info?.Destination)
+                Destination.Clear();
+            Model = model with { Request = request, Info = null, Disks = [] };
+            await InspectAsync(request);
+        }
     }
 
     private async void PickFolder(object? sender, RoutedEventArgs e) => await RunAsync("", async () =>
@@ -141,18 +161,25 @@ public sealed partial class MountWindow : Window
     private async void Mount(object? sender, RoutedEventArgs e) => await RunAsync("Mounting…", async () =>
     {
         var request = Model.ForMount(Destination.Text!, Child.Text, Disks.SelectedItem as string);
+        if (editing)
+        {
+            Form.IsEnabled = true;
+            Close(request);
+            return;
+        }
         try
         {
             await MountClient.MountAsync(request);
         }
         catch (HostException error) when (error.Choices.Length > 0)
         {
-            Model = Model with { Disks = error.Choices };
+            diskChoices = error.Choices;
+            Model = Model with { Disks = diskChoices };
             throw;
         }
         Form.IsEnabled = true;
         Close(true);
     });
 
-    private void Cancel(object? sender, RoutedEventArgs e) => Close(false);
+    private void Cancel(object? sender, RoutedEventArgs e) => Close();
 }

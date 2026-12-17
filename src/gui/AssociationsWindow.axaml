@@ -1,0 +1,31 @@
+<Window x:Class="SgFscrypt.Gui.AssociationsWindow" Title="File associations"
+        xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="520" MinWidth="460" SizeToContent="Height"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Grid RowDefinitions="*,Auto,Auto">
+    <StackPanel Margin="16,16,16,12" Spacing="12">
+      <Border Classes="card" Padding="12">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <Path Classes="glyph" Width="25" Height="25" Data="{StaticResource DiskIcon}" />
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Classes="title" Text="APP, OPT and PACK files" />
+            <TextBlock x:Name="Status" Foreground="{StaticResource Accent}" FontSize="13" TextWrapping="Wrap" />
+          </StackPanel>
+        </Grid>
+      </Border>
+      <TextBlock Classes="detail" TextWrapping="Wrap"
+                 Text="Registration applies only to your account. Choose sgfscrypt-mount in Default apps to open these files by double-clicking." />
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" MaxHeight="90" IsVisible="False" x:Name="MessageArea" Margin="16,0,16,12">
+      <TextBlock x:Name="Message" Classes="error" />
+    </ScrollViewer>
+    <Border Grid.Row="2" Padding="16,12" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+        <Button Content="Default apps…" HorizontalAlignment="Left" Click="OpenDefaultApps" />
+        <Button Grid.Column="1" x:Name="RemoveButton" Content="Remove" Click="Remove" MinWidth="80" />
+        <Button Grid.Column="2" x:Name="AddButton" Classes="accent" Content="Add" Click="Add" MinWidth="80" />
+        <Button Grid.Column="3" Content="Close" IsCancel="True" Click="Close" MinWidth="80" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

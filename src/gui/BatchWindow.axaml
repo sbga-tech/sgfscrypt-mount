@@ -1,0 +1,73 @@
+<Window x:Class="SgFscrypt.Gui.BatchWindow" Title="Mount images"
+        xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:gui="using:SgFscrypt.Gui" Width="840" Height="454" MinWidth="700" MinHeight="310" DragDrop.AllowDrop="True"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <Window.Styles>
+    <Style Selector="TextBox.path:not(:focus-within) /template/ TextPresenter">
+      <Setter Property="Opacity" Value="0" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <Grid ColumnDefinitions="*,122,228,110" Margin="28,20,28,10" ColumnSpacing="12">
+      <TextBlock Text="Image" Margin="28,0,0,0" FontWeight="SemiBold" />
+      <TextBlock Grid.Column="1" Text="Mount as" Margin="12,0,0,0" FontWeight="SemiBold" />
+      <TextBlock Grid.Column="2" Text="Drive or folder" Margin="11,0,0,0" FontWeight="SemiBold" />
+    </Grid>
+    <ScrollViewer Grid.Row="1" Margin="16,0,16,4" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl x:Name="Entries">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="gui:BatchRow">
+            <Border Classes="card" Width="{Binding $parent[ScrollViewer].Viewport.Width}" Padding="11,10" Margin="0,0,0,6">
+              <StackPanel Spacing="6">
+                <DockPanel>
+                  <Grid DockPanel.Dock="Right" ColumnDefinitions="122,228,110" ColumnSpacing="12" Margin="12,0,0,0">
+                    <ComboBox AutomationProperties.Name="{Binding ModeName}" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"
+                              IsVisible="{Binding ShowMode}" IsEnabled="{Binding Selected}" VerticalAlignment="Center">
+                      <ComboBoxItem Content="Contents" />
+                      <ComboBoxItem Content="Image" />
+                    </ComboBox>
+                    <TextBlock Margin="12,0,0,0" IsVisible="{Binding !ShowMode}" Text="{Binding ModeLabel}" VerticalAlignment="Center" />
+                    <Grid Grid.Column="1" VerticalAlignment="Center">
+                      <TextBox x:Name="PathEditor" Classes="path" AutomationProperties.Name="{Binding DestinationName}" IsEnabled="{Binding CanEdit}"
+                               Text="{Binding Destination, Mode=TwoWay}" ToolTip.Tip="{Binding Destination}" />
+                      <TextBlock IsVisible="{Binding !#PathEditor.IsKeyboardFocusWithin}" IsHitTestVisible="False" Margin="11,0,11,0"
+                                 Text="{Binding Destination}" TextTrimming="PathSegmentEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                    <Grid Grid.Column="2" ColumnDefinitions="70,34" ColumnSpacing="6" IsVisible="{Binding Editable}" VerticalAlignment="Center">
+                      <Button AutomationProperties.Name="{Binding EditName}" Content="Edit…" IsEnabled="{Binding Selected}"
+                              Click="Edit" HorizontalAlignment="Stretch" />
+                      <Button Grid.Column="1" AutomationProperties.Name="{Binding RemoveName}" ToolTip.Tip="Remove from batch"
+                              Click="Remove" Padding="0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+                        <Path Data="M1,1 L11,11 M11,1 L1,11" Width="12" Height="12" Stroke="{StaticResource Muted}" StrokeThickness="1.6" />
+                      </Button>
+                    </Grid>
+                    <TextBlock Grid.Column="2" Text="Mounted" IsVisible="{Binding Mounted}" VerticalAlignment="Center" Foreground="{StaticResource Accent}" />
+                  </Grid>
+                  <CheckBox DockPanel.Dock="Left" Width="28" AutomationProperties.Name="{Binding SelectionName}" IsChecked="{Binding Selected, Mode=TwoWay}" IsEnabled="{Binding Editable}" />
+                  <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip.Tip="{Binding Source}" />
+                    <TextBlock Classes="detail" Text="{Binding Summary}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Source}" />
+                  </StackPanel>
+                </DockPanel>
+                <TextBlock Margin="28,0,0,0" Classes="error" Text="{Binding Error}" IsVisible="{Binding HasError}" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+    <Border Grid.Row="1" x:Name="DropHint" Margin="16,0,16,4" IsVisible="False" IsHitTestVisible="False"
+            Background="#ECF6FAF9" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="10">
+      <TextBlock Text="Drop images or profiles here" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{StaticResource Accent}" />
+    </Border>
+    <TextBlock Grid.Row="2" x:Name="Message" Classes="error" Margin="20,4,20,12" IsVisible="False" />
+    <Border Grid.Row="3" Padding="18,14" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+        <Button x:Name="SaveButton" Content="Save profile…" Click="Save" IsEnabled="False" />
+        <TextBlock x:Name="Status" Grid.Column="1" Classes="detail" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="2" Content="Cancel" IsCancel="True" Click="Cancel" />
+        <Button Grid.Column="3" Classes="accent" x:Name="Submit" Click="Mount" IsDefault="True" IsEnabled="False" MinWidth="114" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

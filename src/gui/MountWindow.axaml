@@ -21,7 +21,10 @@
             </StackPanel>
           </Grid>
         </Border>
-        <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" TextWrapping="Wrap" Foreground="#8B4E00" />
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasWarning}">
+          <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" Foreground="#8B4E00" />
+          <Button Grid.Column="1" Content="Retry" Click="Retry" VerticalAlignment="Center" />
+        </Grid>
         <StackPanel IsVisible="{Binding HasMode}" Orientation="Horizontal" Spacing="22">
           <RadioButton GroupName="Mode" IsChecked="{Binding Contents, Mode=OneWay}" Content="Contents" IsCheckedChanged="ChangeMode" />
           <RadioButton x:Name="ImageMode" GroupName="Mode" IsChecked="{Binding !Contents, Mode=OneWay}" Content="Image" IsCheckedChanged="ChangeMode" />
@@ -72,6 +75,9 @@
               </Grid>
               <Button Content="Connect" Click="Connect" HorizontalAlignment="Right" />
             </StackPanel>
+            <HyperlinkButton NavigateUri="https://github.com/winfsp/winfsp" Padding="0" FontSize="12">
+              <TextBlock TextWrapping="Wrap" Text="WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos" />
+            </HyperlinkButton>
           </StackPanel>
         </Expander>
       </StackPanel>

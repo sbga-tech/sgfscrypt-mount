@@ -16,6 +16,40 @@ function Run([string]$Tool, [string[]]$Arguments) {
     if ($LASTEXITCODE) { throw "$Tool exited with code $LASTEXITCODE" }
 }
 
+function Write-Notices([string]$Target) {
+    $assets = Get-Content src/gui/obj/project.assets.json -Raw | ConvertFrom-Json
+    $roots = $assets.packageFolders.PSObject.Properties.Name
+    $notices = [Collections.Generic.List[string]]::new()
+    $notices.Add([IO.File]::ReadAllText((Resolve-Path src/NOTICE.txt)))
+    $included = @{}
+    foreach ($package in 'Avalonia.Angle.Windows.Natives', 'HarfBuzzSharp.NativeAssets.Win32', 'SkiaSharp.NativeAssets.Win32', 'Microsoft.NETCore.App.Runtime.win-x64', 'runtime.win-x64.Microsoft.DotNet.ILCompiler') {
+        $dep = $assets.libraries.PSObject.Properties | Where-Object Name -Like "$package/*" | Select-Object -First 1
+        if ($dep) {
+            $relative = $dep.Value.path
+        } else {
+            $runtime = $assets.project.frameworks.PSObject.Properties.Value.downloadDependencies | Where-Object name -EQ $package | Select-Object -First 1
+            if (!$runtime) { throw "Cannot determine the version of $package" }
+            $version = ($runtime.version -split ',')[0].Trim('[', ' ')
+            $relative = "$package/$version"
+        }
+        $folder = $roots | ForEach-Object { Join-Path $_ $relative } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if (!$folder) { throw "Package not found: $relative" }
+        $files = Get-ChildItem -LiteralPath $folder -File | Where-Object Name -Match '^(license(\.txt)?|third-party-notices\.txt)$'
+        if (!$files) { throw "Missing notices for $relative" }
+        $notices.Add($relative)
+        foreach ($file in $files) {
+            $hash = (Get-FileHash $file.FullName).Hash
+            if ($included[$hash]) {
+                $notices.Add("$($file.Name): see $($included[$hash]) above.")
+            } else {
+                $included[$hash] = $relative
+                $notices.Add([IO.File]::ReadAllText($file.FullName))
+            }
+        }
+    }
+    [IO.File]::WriteAllText((Join-Path $Target 'THIRD-PARTY-NOTICES.txt'), ($notices -join "`r`n`r`n"))
+}
+
 Push-Location $PSScriptRoot
 try {
     $tests = if ($Test) { 'ON' } else { 'OFF' }
@@ -37,6 +71,7 @@ try {
             Copy-Item "$target\*.exe", "$target\*.dll" -Destination $out
         }
     }
+    if ($Publish) { Write-Notices $out }
 } finally {
     Pop-Location
 }

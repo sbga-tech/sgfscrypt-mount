@@ -47,6 +47,7 @@ public sealed partial class MainWindow : Window
             Mounts.ItemsSource = model.Rows;
             Empty.IsVisible = model.Rows.Length == 0;
             UnmountAllButton.IsEnabled = !Empty.IsVisible;
+            SaveButton.IsEnabled = !Empty.IsVisible;
         }
     }
 
@@ -106,7 +107,7 @@ public sealed partial class MainWindow : Window
             FileTypeFilter = [Pickers.All, Pickers.Images, Pickers.Profiles]
         });
         if (files.Count > 0)
-            await MountAsync(files);
+            await MountFilesAsync(Pickers.Paths(files));
     });
 
     private void DragOver(object? sender, DragEventArgs e)
@@ -120,16 +121,8 @@ public sealed partial class MainWindow : Window
     private async void Drop(object? sender, DragEventArgs e)
     {
         DropArea.Classes.Remove("over");
-        e.Handled = true;
-        if (Layout.IsEnabled)
-            await RunAsync(() => MountAsync(e.DataTransfer.TryGetFiles() ?? []));
-    }
-
-    private async Task MountAsync(IEnumerable<IStorageItem> items)
-    {
-        var paths = items.Select(item => item is IStorageFile ? Pickers.PathOf(item) :
-            throw new InvalidDataException($"Expected a file, not a folder: {item.Name}")).ToArray();
-        await MountFilesAsync(paths);
+        if (Pickers.DropFiles(e, Layout.IsEnabled) is { Length: > 0 } files)
+            await RunAsync(() => MountFilesAsync(Pickers.Paths(files)));
     }
 
     private async Task MountFilesAsync(string[] paths)
@@ -137,13 +130,23 @@ public sealed partial class MainWindow : Window
         if (paths.Length == 0)
             throw new InvalidDataException("Drop an image file or a JSON profile.");
         var batch = await Task.Run(() => MainModel.Batch(paths));
-        for (var i = 0; i < batch.Count && IsVisible; i++)
-        {
-            var dialog = new MountWindow(new MountModel(batch[i], i + 1, batch.Count));
-            if (!await dialog.ShowDialog<bool>(this))
-                break;
-        }
+        if (!IsVisible) return;
+        if (batch.Count == 1)
+            await new MountWindow(new MountModel(batch[0], 1, 1)).ShowDialog(this);
+        else
+            await new BatchWindow(batch).ShowDialog(this);
     }
+
+    private async void SaveProfile(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        var current = await MountClient.ListAsync();
+        if (current.Length == 0)
+            throw new InvalidOperationException("There are no active mounts to save.");
+        await ProfilePicker.SaveAsync(this, Profile.FromMounts(current));
+    });
+
+    private async void Associations(object? sender, RoutedEventArgs e) =>
+        await RunAsync(() => new AssociationsWindow().ShowDialog(this));
 
     private async void Open(object? sender, RoutedEventArgs e)
     {

@@ -74,8 +74,12 @@ public static class MountClient
         CheckExit(process);
     }
 
-    private static Process Start(ProcessStartInfo options) => Process.Start(options)
-        ?? throw new InvalidOperationException($"Could not start {Host}.");
+    private static Process Start(ProcessStartInfo options)
+    {
+        if (!File.Exists(Host))
+            throw new FileNotFoundException("sgfscrypthost.exe is missing. Restore it beside the application and reopen the images.", Host);
+        return Process.Start(options) ?? throw new InvalidOperationException("Could not start sgfscrypthost.exe.");
+    }
 
     private static Process Elevate(string command) => Start(new ProcessStartInfo(Host, command)
     {
