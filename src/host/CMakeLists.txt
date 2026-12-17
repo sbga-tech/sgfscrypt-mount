@@ -1,4 +1,4 @@
-add_library(mounts STATIC request.cpp mounts.cpp server.cpp)
+add_library(mounts STATIC request.cpp mounts.cpp server.cpp cleanup.cpp)
 target_link_libraries(mounts PUBLIC disk nlohmann_json::nlohmann_json virtdisk advapi32 shell32 ole32 uuid)
 add_executable(sgfscrypthost main.cpp service.cpp)
 target_link_libraries(sgfscrypthost PRIVATE mounts)

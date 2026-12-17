@@ -501,6 +501,12 @@ std::wstring volume_for_disk(HANDLE attachedVhd) {
     }
 }
 
+void Disk::require_runtime() {
+    static const NTSTATUS loadStatus = FspLoad(nullptr);
+    if (!NT_SUCCESS(loadStatus))
+        throw std::runtime_error("Install or repair the x64 WinFsp runtime from https://winfsp.dev/ before mounting encrypted images.");
+}
+
 struct Disk::State {
     Vhdx vhdx;
     VolumeContext context;
@@ -529,10 +535,7 @@ struct Disk::State {
     }
 
     void start() {
-        static const NTSTATUS loadStatus = FspLoad(nullptr);
-        if (!NT_SUCCESS(loadStatus)) {
-            throw std::runtime_error("WinFsp is not installed or could not be loaded");
-        }
+        Disk::require_runtime();
 
         if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
                 kSecuritySddl, SDDL_REVISION_1, &context.security, nullptr)) {
@@ -575,7 +578,7 @@ struct Disk::State {
             &kInterface,
             &fileSystem);
         if (!NT_SUCCESS(status)) {
-            throw std::runtime_error("FspFileSystemCreate failed");
+            throw std::runtime_error("Cannot start the WinFsp disk. Check that the x64 WinFsp driver is installed and running.");
         }
         context.fileSystem = fileSystem;
         fileSystem->UserContext = &context;

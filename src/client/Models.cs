@@ -28,6 +28,8 @@ public sealed record ImageInfo
     public long Size { get; set; }
     public string Filesystem { get; set; } = "";
     public string Destination { get; set; } = "";
+    public string AlternateDestination { get; set; } = "";
+    public string ImageDestination { get; set; } = "";
     public string[] Parents { get; set; } = [];
     public string[] Choices { get; set; } = [];
     public string Missing { get; set; } = "";

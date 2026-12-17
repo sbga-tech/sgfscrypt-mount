@@ -86,7 +86,10 @@ struct Mounts::Entry {
     bool assigned = false;
     Json row;
 
-    explicit Entry(const User& user) : owner(user.sid) {}
+    Cleanup& cleanup;
+    bool watched = false;
+
+    Entry(const User& user, Cleanup& monitor) : owner(user.sid), cleanup(monitor) {}
     Entry(const Entry&) = delete;
     Entry& operator=(const Entry&) = delete;
 
@@ -125,42 +128,38 @@ struct Mounts::Entry {
         if (!GetVolumeInformationW(volume.c_str(), nullptr, 0, nullptr, nullptr, nullptr, filesystem, 64)) fail("Cannot read mounted filesystem");
         row["filesystem"] = text(filesystem);
         const bool automatic = request.at.empty();
-        at = directory(automatic ? path_of(destination(request.image)) : request.at);
         Handle guard;
-        if (at.has_relative_path()) {
+        {
             AsUser caller(token);
-            const auto base = at;
-            if (automatic) {
-                for (unsigned n = 2; fs::exists(at); ++n) at = base.wstring() + L"_" + std::to_wstring(n);
+            at = automatic ? destinations(request, standalone(request.image) ? nullptr : &sources.front()->metadata).preferred : directory(request.at);
+            if (at.has_relative_path()) {
+                verify_directory(at);
+                created = fs::create_directories(at);
+                if (automatic && !created) throw std::runtime_error("Mount folder was taken during mounting");
+                guard = handle(CreateFileW(at.c_str(), FILE_ADD_FILE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr), "Cannot access mount folder");
+                if (!fs::is_empty(at)) throw std::invalid_argument("The mount folder is not empty");
             }
-            verify_directory(at);
-            created = fs::create_directories(at);
-            if (automatic && !created) throw std::runtime_error("Mount folder was taken during mounting");
-            guard = handle(CreateFileW(at.c_str(), FILE_ADD_FILE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr), "Cannot access mount folder");
-            if (!fs::is_empty(at)) throw std::invalid_argument("The mount folder is not empty");
         }
         link = mount_name(at);
         row["at"] = text(at);
+        if (guard) {
+            cleanup.watch(link, volume, created, guard.get());
+            watched = true;
+        }
         if (!SetVolumeMountPointW(link.c_str(), volume.c_str())) fail("Cannot assign mount point");
         assigned = true;
     }
 
     DWORD unlink() noexcept {
         if (!assigned) return ERROR_SUCCESS;
-        wchar_t current[MAX_PATH]{};
-        if (GetVolumeNameForVolumeMountPointW(link.c_str(), current, MAX_PATH)) {
-            if (!_wcsicmp(current, volume.c_str()) && !DeleteVolumeMountPointW(link.c_str())) return GetLastError();
-        } else {
-            const DWORD error = GetLastError();
-            if (error != ERROR_PATH_NOT_FOUND && error != ERROR_FILE_NOT_FOUND && error != ERROR_NOT_A_REPARSE_POINT) return error;
-        }
+        if (auto error = remove_mount(link, volume)) return error;
         assigned = false;
         return ERROR_SUCCESS;
     }
 
     ~Entry() {
-        (void)unlink();
+        if (!unlink() && watched) cleanup.forget(link);
         if (created && !assigned) (void)RemoveDirectoryW(at.c_str());
         if (chain) (void)DetachVirtualDisk(chain.get(), DETACH_VIRTUAL_DISK_FLAG_NONE, 0);
     }
@@ -185,7 +184,7 @@ std::shared_ptr<Mounts::Source> Mounts::source(const Path& path, const User& use
 
 Json Mounts::mount(Request request, const User& user) {
     std::list<Entry> pending;
-    auto& entry = pending.emplace_back(user);
+    auto& entry = pending.emplace_back(user, cleanup_);
     auto type = kind(request.image);
     Path top = request.image;
     Path selected;

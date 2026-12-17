@@ -18,7 +18,6 @@ bool same(const Path& a, const Path& b);
 bool standalone(const Path& path);
 Json names(const Paths& paths);
 Path executable();
-std::string destination(const Path& image);
 
 struct Request {
     Path image;
@@ -30,6 +29,13 @@ struct Request {
     Paths search;
     bool imageOnly;
 };
+
+struct Destinations {
+    Path preferred;
+    Path alternate;
+};
+
+Destinations destinations(const Request& request, const sgfscrypt::Metadata* metadata);
 
 struct MissingParent {
     std::string version;

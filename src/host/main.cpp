@@ -1,4 +1,5 @@
 #include "request.h"
+#include "cleanup.h"
 #include "server.h"
 #include <iostream>
 #include <fcntl.h>
@@ -26,6 +27,7 @@ int wmain(int argc, wchar_t** argv) {
         return 0;
     }
     try {
+        if (command == L"cleanup") return host::cleanup_after_exit();
         return host::run(command);
     } catch (const std::exception& e) {
         std::cerr << e.what() << '\n';

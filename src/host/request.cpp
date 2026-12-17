@@ -41,13 +41,41 @@ std::string kind(const Path& path) {
     return {};
 }
 
-std::string destination(const Path& image) {
-    auto name = image.stem().wstring();
+static Destinations destinations(const Path& path, bool imageOnly, const sgfscrypt::Metadata* metadata) {
+    auto name = path.stem().wstring();
+    std::wstring timestamp;
+    if (metadata) {
+        const bool pack = metadata->type == "pack";
+        const auto& system = pack ? metadata->platform : metadata->game;
+        if (!system.empty() && !metadata->version.empty()) {
+            auto version = metadata->version;
+            const auto major = version.find('.');
+            if (pack && major < 4) version.insert(0, 4 - major, '0');
+            name = path_of(system + "_" + version).wstring();
+        }
+        for (const char c : metadata->date) if (c >= '0' && c <= '9') timestamp += c;
+    }
     for (auto& c : name) {
         if (c <= L' ' || wcschr(L"<>:\"/\\|?*", c)) c = L'_';
     }
     while (!name.empty() && name.back() == L'.') name.pop_back();
-    return text(Path(L"C:\\Mounts") / (name.empty() ? L"image" : name));
+    if (name.empty()) name = L"image";
+    if (imageOnly) name += L"_Image";
+    const Path base = Path(L"C:\\Mounts") / name;
+    const Path dated = timestamp.empty() ? base : Path(base.wstring() + L"_" + timestamp);
+    auto available = [&](unsigned start) {
+        for (unsigned n = start;; ++n) {
+            auto candidate = n == 1 ? dated : Path(dated.wstring() + L"_" + std::to_wstring(n));
+            if (!fs::exists(candidate)) return std::pair{std::move(candidate), n};
+        }
+    };
+    if (!fs::exists(base)) return {base, available(timestamp.empty() ? 2 : 1).first};
+    auto [preferred, number] = available(timestamp.empty() ? 2 : 1);
+    return {std::move(preferred), available(number + 1).first};
+}
+
+Destinations destinations(const Request& request, const sgfscrypt::Metadata* metadata) {
+    return destinations(request.image, request.imageOnly, metadata);
 }
 
 static Path absolute_path(const std::string& value, const char* field) {
@@ -205,17 +233,18 @@ std::shared_ptr<sgfscrypt::Image> open_image(const Path& image, const sgfscrypt:
         if (opened->metadata().selector != header.selector) throw std::runtime_error("Image changed during opening");
         return opened;
     }
-    throw std::runtime_error("No key for " + header.selector + " in keys.json");
+    throw std::runtime_error("No key for " + header.selector + ". Put keys.json beside sgfscrypthost.exe or in " + text(system_keys().parent_path()) + ".");
 }
 
 Json info(const Request& request) {
     auto type = kind(request.image);
-    Json result{{"image", text(request.image)}, {"destination", destination(request.image)}, {"type", type}};
+    Json result{{"image", text(request.image)}, {"type", type}};
+    std::optional<sgfscrypt::Metadata> header;
     if (type == "vhd" || type == "vhdx") {
         result["size"] = fs::file_size(request.image);
         result["parents"] = names(request.parents);
     } else {
-        auto metadata = sgfscrypt::inspect(request.image.wstring());
+        const auto& metadata = header.emplace(sgfscrypt::inspect(request.image.wstring()));
         if (metadata.type != "pack" || metadata.game.find_first_not_of(" -") != std::string::npos)
             result["game"] = metadata.game;
         result.update(Json{{"type", metadata.type}, {"platform", metadata.platform},
@@ -223,6 +252,7 @@ Json info(const Request& request) {
         try {
             auto image = open_image(request.image, metadata);
             result["filesystem"] = sgfscrypt::Disk::filesystem(*image);
+            sgfscrypt::Disk::require_runtime();
         } catch (const std::runtime_error& error) {
             result["warning"] = error.what();
         }
@@ -233,6 +263,11 @@ Json info(const Request& request) {
             result["choices"] = names(chain.missing->choices);
         }
     }
+    const auto paths = destinations(request, header ? &*header : nullptr);
+    result["destination"] = text(paths.preferred);
+    result["alternateDestination"] = text(paths.alternate);
+    if (header && !request.imageOnly)
+        result["imageDestination"] = text(destinations(request.image, true, &*header).preferred);
     return Json{{"ok", true}, {"info", std::move(result)}};
 }
 

@@ -16,6 +16,7 @@ public:
     ~Disk();
 
     const std::wstring& volume() const;
+    static void require_runtime();
     static std::string filesystem(Image& image);
 
 private:

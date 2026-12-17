@@ -45,6 +45,31 @@ TEST_CASE("An update can be inspected as an image without its base") {
     CHECK_THROWS_AS(resolve(request, header), std::invalid_argument);
 }
 
+TEST_CASE("Suggested folders reflect the image identity, build and mount mode") {
+    TempDir dir;
+    const auto path = dir.path() / "unrelated name.pack";
+    auto request = parse_request({{"image", text(path)}});
+    sgfscrypt::Metadata meta{};
+    meta.type = "pack";
+    meta.platform = "ZZ01";
+    meta.version = "79.01.01";
+    meta.date = "2025-02-03T04:05:06";
+    auto paths = destinations(request, &meta);
+    CHECK(paths.preferred.filename() == L"ZZ01_0079.01.01");
+    CHECK(paths.alternate.filename() == L"ZZ01_0079.01.01_20250203040506");
+    request.imageOnly = true;
+    CHECK(destinations(request, &meta).preferred.filename() == L"ZZ01_0079.01.01_Image");
+    request.imageOnly = false;
+    meta.type = "app";
+    meta.game = "ZZ02";
+    CHECK(destinations(request, &meta).preferred.filename() == L"ZZ02_79.01.01");
+    meta.type = "opt";
+    meta.version = "A001";
+    CHECK(destinations(request, &meta).preferred.filename() == L"ZZ02_A001");
+    meta.version = "../X";
+    CHECK(destinations(request, &meta).preferred.filename() == L"ZZ02_.._X");
+}
+
 TEST_CASE("Pack info reports the header platform without an empty game identifier") {
     TempDir dir;
     const auto path = dir.path() / "renamed.pack";
