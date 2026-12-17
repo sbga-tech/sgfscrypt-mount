@@ -7,14 +7,29 @@ namespace {
 constexpr DWORD limit = 1u << 20;
 constexpr DWORD transferTimeout = 10000;
 
-User identify(HANDLE pipe) {
+Handle caller_token(HANDLE pipe, DWORD access) {
     if (!ImpersonateNamedPipeClient(pipe)) fail("Cannot identify caller");
     HANDLE raw = nullptr;
-    const BOOL ok = OpenThreadToken(GetCurrentThread(), TOKEN_QUERY | TOKEN_IMPERSONATE, TRUE, &raw);
+    const BOOL ok = OpenThreadToken(GetCurrentThread(), access, TRUE, &raw);
     const auto status = GetLastError();
     if (!RevertToSelf()) std::terminate();
     if (!ok) fail("Cannot open caller token", status);
-    User caller{Handle(raw), {}};
+    return Handle(raw);
+}
+
+void authorize_control(HANDLE pipe) {
+    auto token = caller_token(pipe, TOKEN_QUERY);
+    alignas(SID) BYTE admins[SECURITY_MAX_SID_SIZE];
+    DWORD size = sizeof(admins);
+    BOOL allowed = FALSE;
+    if (!CreateWellKnownSid(WinBuiltinAdministratorsSid, nullptr, admins, &size) ||
+        !CheckTokenMembership(token.get(), admins, &allowed)) fail("Cannot check administrator rights");
+    if (!allowed) throw std::runtime_error("Managing the mount service requires administrator rights");
+}
+
+User identify(HANDLE pipe) {
+    User caller{caller_token(pipe, TOKEN_QUERY | TOKEN_IMPERSONATE), {}};
+    const auto raw = caller.token.get();
     SECURITY_IMPERSONATION_LEVEL level{};
     DWORD size = 0;
     if (!GetTokenInformation(raw, TokenImpersonationLevel, &level, sizeof(level), &size) || level < SecurityImpersonation)
@@ -67,21 +82,18 @@ struct Operation {
 };
 }
 
-void serve(const wchar_t* name, HANDLE stop, DWORD idle, void (*ready)()) {
+void serve(const wchar_t* name, HANDLE stop, HostMode mode, void (*ready)()) {
     auto pipe = listener(name);
     Operation op{pipe.get(), stop};
     Mounts mounts;
     std::string buffer(limit, '\0');
     if (ready) ready();
-    auto idleSince = GetTickCount64();
-    while (WaitForSingleObject(stop, 0) == WAIT_TIMEOUT) {
-        DWORD timeout = INFINITE;
+    Lifetime lifetime(mode, GetTickCount64());
+    bool stopping = false;
+    while (!stopping && WaitForSingleObject(stop, 0) == WAIT_TIMEOUT) {
         const bool wasEmpty = mounts.empty();
-        if (wasEmpty && idle != INFINITE) {
-            const auto elapsed = GetTickCount64() - idleSince;
-            if (elapsed >= idle) break;
-            timeout = idle - static_cast<DWORD>(elapsed);
-        }
+        const DWORD timeout = lifetime.wait_time(wasEmpty, GetTickCount64());
+        if (!timeout) break;
         auto status = op.wait(ConnectNamedPipe(pipe.get(), op.start()), timeout);
         if (status == ERROR_TIMEOUT || status == ERROR_OPERATION_ABORTED) break;
         if (status == ERROR_SUCCESS || status == ERROR_PIPE_CONNECTED) {
@@ -90,9 +102,28 @@ void serve(const wchar_t* name, HANDLE stop, DWORD idle, void (*ready)()) {
                 Json response;
                 try {
                     if (status == ERROR_MORE_DATA) throw std::invalid_argument("Request exceeds 1 MiB");
-                    auto user = identify(pipe.get());
                     auto request = Json::parse(buffer.begin(), buffer.begin() + op.bytes);
-                    response = mounts.dispatch(request, user);
+                    const auto& command = request.at("command");
+                    if (command == "stop" || command == "keepRunning") {
+                        authorize_control(pipe.get());
+                        if (command == "stop") {
+                            if (!mounts.empty()) throw std::runtime_error("Unmount all images before stopping the service");
+                            stopping = true;
+                        } else {
+                            lifetime.keep_running();
+                        }
+                        response = {{"ok", true}};
+                    } else {
+                        response = mounts.dispatch(request, identify(pipe.get()));
+                        if (command == "list") {
+                            response["canStop"] = mounts.empty();
+                            switch (lifetime.mode()) {
+                            case HostMode::OnDemand: response["hostMode"] = "onDemand"; break;
+                            case HostMode::Manual: response["hostMode"] = "manual"; break;
+                            case HostMode::Installed: response["hostMode"] = "installed"; break;
+                            }
+                        }
+                    }
                 } catch (const std::exception& e) {
                     response = failure(e);
                 }
@@ -107,7 +138,7 @@ void serve(const wchar_t* name, HANDLE stop, DWORD idle, void (*ready)()) {
             fail("Cannot accept connection", status);
         }
         (void)DisconnectNamedPipe(pipe.get());
-        if (!wasEmpty && mounts.empty()) idleSince = GetTickCount64();
+        if (!wasEmpty && mounts.empty()) lifetime.last_unmounted(GetTickCount64());
     }
 }
 }

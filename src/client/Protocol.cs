@@ -25,6 +25,8 @@ internal sealed class Response
     public string[] Choices { get; set; } = [];
     public ImageInfo? Info { get; set; }
     public MountedImage[]? Mounts { get; set; }
+    public bool CanStop { get; set; }
+    public string? HostMode { get; set; }
 }
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,

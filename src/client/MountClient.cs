@@ -5,6 +5,20 @@ using System.Text;
 
 namespace SgFscrypt.Client;
 
+public enum HostMode { Stopped, OnDemand, Manual, Installed, Unknown }
+
+public sealed record MountStatus(MountedImage[] Mounts, HostMode Mode, bool CanStop)
+{
+    public string Description => Mode switch
+    {
+        HostMode.Stopped => "Service stopped",
+        HostMode.OnDemand => "Running on demand",
+        HostMode.Manual => "Started manually",
+        HostMode.Installed => "Windows service running",
+        _ => "Service running"
+    };
+}
+
 public static class MountClient
 {
     private const string PipeName = "sgfscrypt.mount.v1";
@@ -44,30 +58,65 @@ public static class MountClient
     public static async Task<MountedImage> MountAsync(MountRequest request, CancellationToken cancellationToken = default)
     {
         var data = await PrepareAsync("mount", request, cancellationToken).ConfigureAwait(false);
-        var reply = await SendAsync(data, true, cancellationToken).ConfigureAwait(false);
+        var reply = await SendAsync(data, "run", cancellationToken).ConfigureAwait(false);
         return reply?.Mounts is [var mount] ? mount : throw new InvalidDataException("The mount host did not return the mounted image.");
     }
 
-    public static async Task<MountedImage[]> ListAsync(CancellationToken cancellationToken = default)
+    public static async Task<MountedImage[]> ListAsync(CancellationToken cancellationToken = default) =>
+        (await StatusAsync(cancellationToken).ConfigureAwait(false)).Mounts;
+
+    public static async Task<MountStatus> StatusAsync(CancellationToken cancellationToken = default)
     {
-        var reply = await SendAsync(Protocol.Encode(new Request("list")), false, cancellationToken).ConfigureAwait(false);
-        if (reply is null)
-            return [];
-        return reply.Mounts ?? throw new InvalidDataException("The mount host did not return a list of mounted images.");
+        var reply = await SendAsync(Protocol.Encode(new Request("list")), null, cancellationToken).ConfigureAwait(false);
+        if (reply is null) return new([], HostMode.Stopped, false);
+        return ReadStatus(reply);
     }
+
+    private static MountStatus ReadStatus(Response reply)
+    {
+        var mounts = reply.Mounts ?? throw new InvalidDataException("The mount host did not return a list of mounted images.");
+        var mode = reply.HostMode switch
+        {
+            "onDemand" => HostMode.OnDemand,
+            "manual" => HostMode.Manual,
+            "installed" => HostMode.Installed,
+            _ => HostMode.Unknown
+        };
+        return new(mounts, mode, reply.CanStop);
+    }
+
+    public static async Task StartServiceAsync(CancellationToken cancellationToken = default)
+    {
+        var reply = await SendAsync(Protocol.Encode(new Request("list")), "start", cancellationToken).ConfigureAwait(false);
+        var status = ReadStatus(reply!);
+        if (status.Mode == HostMode.OnDemand)
+            await RunServiceCommandAsync("keep", cancellationToken).ConfigureAwait(false);
+        else if (status.Mode == HostMode.Unknown)
+            throw new InvalidOperationException("The running host does not report its mode. Unmount all images and restart it with this version.");
+    }
+
+    public static async Task StopServiceAsync(CancellationToken cancellationToken = default)
+    {
+        var status = await StatusAsync(cancellationToken).ConfigureAwait(false);
+        if (status.Mode == HostMode.Stopped) return;
+        if (!status.CanStop) throw new InvalidOperationException(MountsActive);
+        await RunServiceCommandAsync("stop", cancellationToken).ConfigureAwait(false);
+    }
+
+    private const string MountsActive = "Unmount all images before stopping the service.";
 
     public static async Task UnmountAsync(string at, CancellationToken cancellationToken = default)
     {
         var target = WindowsPaths.Destination(at, Environment.CurrentDirectory);
         var data = Protocol.Encode(new Request("unmount") { At = target });
-        if (await SendAsync(data, false, cancellationToken).ConfigureAwait(false) is null)
+        if (await SendAsync(data, null, cancellationToken).ConfigureAwait(false) is null)
             throw new InvalidOperationException($"No image is mounted at {target}.");
     }
 
     public static async Task UnmountAllAsync(CancellationToken cancellationToken = default)
     {
         var data = Protocol.Encode(new Request("unmount") { All = true });
-        _ = await SendAsync(data, false, cancellationToken).ConfigureAwait(false);
+        _ = await SendAsync(data, null, cancellationToken).ConfigureAwait(false);
     }
 
     public static Task InstallServiceAsync(CancellationToken cancellationToken = default) => RunServiceCommandAsync("install", cancellationToken);
@@ -78,6 +127,10 @@ public static class MountClient
         token.ThrowIfCancellationRequested();
         using var process = Elevate(command);
         await process.WaitForExitAsync(token).ConfigureAwait(false);
+        if (command == "stop" && process.ExitCode == 170)
+            throw new InvalidOperationException(MountsActive);
+        if (command == "keep" && process.ExitCode == 1062)
+            throw new InvalidOperationException("The on-demand host exited while waiting for approval. Start the service again.");
         if (command == "install" && process.ExitCode != 0)
             throw new InvalidOperationException($"Service installation failed (code {process.ExitCode}). Copy the entire release folder to Program Files and run the install command from there.");
         CheckExit(process);
@@ -126,19 +179,19 @@ public static class MountClient
         });
     }, token);
 
-    private static async Task<Response?> SendAsync(byte[] data, bool start, CancellationToken token)
+    private static async Task<Response?> SendAsync(byte[] data, string? start, CancellationToken token)
     {
         using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut,
             PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
-        if (start)
+        if (start is not null)
             await Startup.WaitAsync(token).ConfigureAwait(false);
         try
         {
             var online = WindowsPaths.HostPresent(PipeName);
-            if (!online && !start)
+            if (!online && start is null)
                 return null;
             token.ThrowIfCancellationRequested();
-            using var process = online ? null : Elevate("run");
+            using var process = online ? null : Elevate(start!);
             try
             {
                 await pipe.ConnectAsync(30000, token).ConfigureAwait(false);
@@ -151,7 +204,7 @@ public static class MountClient
         }
         finally
         {
-            if (start)
+            if (start is not null)
                 Startup.Release();
         }
         pipe.ReadMode = PipeTransmissionMode.Message;

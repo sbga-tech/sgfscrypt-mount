@@ -9,7 +9,6 @@ namespace host {
 namespace {
 constexpr wchar_t pipeName[] = LR"(\\.\pipe\sgfscrypt.mount.v1)";
 constexpr wchar_t serviceName[] = L"SgFscryptMount";
-constexpr DWORD idleTimeout = 30000;
 Handle stop;
 SERVICE_STATUS_HANDLE registration = nullptr;
 std::mutex statusLock;
@@ -43,7 +42,7 @@ void WINAPI service_main(DWORD, wchar_t**) {
     if (!registration) return;
     report(SERVICE_START_PENDING);
     try {
-        serve(pipeName, stop.get(), INFINITE, [] { report(SERVICE_RUNNING); });
+        serve(pipeName, stop.get(), HostMode::Installed, [] { report(SERVICE_RUNNING); });
         report(SERVICE_STOPPED);
     } catch (const std::system_error& e) {
         report(SERVICE_STOPPED, e.code().value());
@@ -71,6 +70,28 @@ Service install(SC_HANDLE manager) {
     return service;
 }
 
+int control_host(bool stopRequested) {
+    if (!WaitNamedPipeW(pipeName, 5000)) {
+        if (GetLastError() == ERROR_FILE_NOT_FOUND) return stopRequested ? 0 : ERROR_SERVICE_NOT_ACTIVE;
+        fail("Cannot contact the mount service");
+    }
+    auto pipe = handle(CreateFileW(pipeName, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr), "Cannot open the mount service pipe");
+    DWORD mode = PIPE_READMODE_MESSAGE;
+    if (!SetNamedPipeHandleState(pipe.get(), &mode, nullptr, nullptr)) fail("Cannot set pipe mode");
+    auto request = Json{{"command", stopRequested ? "stop" : "keepRunning"}}.dump();
+    char reply[1024];
+    DWORD length = 0;
+    if (!TransactNamedPipe(pipe.get(), request.data(), static_cast<DWORD>(request.size()), reply, sizeof(reply), &length, nullptr))
+        fail("Cannot control the mount service");
+    const auto response = Json::parse(reply, reply + length);
+    if (!response.at("ok").get<bool>()) {
+        std::cerr << response.at("error").get<std::string>() << '\n';
+        return stopRequested ? ERROR_BUSY : ERROR_GEN_FAILURE;
+    }
+    return 0;
+}
+
 BOOL WINAPI console_control(DWORD code) {
     if (code != CTRL_C_EVENT && code != CTRL_BREAK_EVENT && code != CTRL_CLOSE_EVENT) return FALSE;
     SetEvent(stop.get());
@@ -85,8 +106,11 @@ int run(std::wstring_view command) {
         if (!StartServiceCtrlDispatcherW(table)) fail("Service dispatcher");
         return 0;
     }
-    if (command != L"run" && command != L"install" && command != L"uninstall") throw std::invalid_argument("Unknown host operation");
-    if (!IsUserAnAdmin()) throw std::runtime_error("Mounting disks requires administrator rights");
+    if (command != L"run" && command != L"start" && command != L"keep" && command != L"stop" &&
+        command != L"install" && command != L"uninstall")
+        throw std::invalid_argument("Unknown host operation");
+    if (!IsUserAnAdmin()) throw std::runtime_error("Managing the mount service requires administrator rights");
+    if (command == L"stop" || command == L"keep") return control_host(command == L"stop");
     const DWORD access = command == L"install" ? SC_MANAGER_CREATE_SERVICE : SC_MANAGER_CONNECT;
     Service manager(OpenSCManagerW(nullptr, nullptr, access), CloseServiceHandle);
     if (!manager) fail("Cannot access Windows services");
@@ -113,7 +137,7 @@ int run(std::wstring_view command) {
     }
     if (GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST) fail("Cannot open mount service");
     SetConsoleCtrlHandler(console_control, TRUE);
-    serve(pipeName, stop.get(), idleTimeout, nullptr);
+    serve(pipeName, stop.get(), command == L"start" ? HostMode::Manual : HostMode::OnDemand, nullptr);
     return 0;
 }
 }

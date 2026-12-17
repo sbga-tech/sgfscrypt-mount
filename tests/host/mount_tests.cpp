@@ -1,4 +1,5 @@
 #include "host/mounts.h"
+#include "host/server.h"
 #include "disk/disk.h"
 #include "disk/vhdx.h"
 #include <doctest/doctest.h>
@@ -10,6 +11,28 @@
 using namespace host;
 using namespace sgfscrypt::fixture;
 using sgfscrypt::test::TempDir;
+
+TEST_CASE("On-demand exit counts only the time without mounts") {
+    Lifetime host(HostMode::OnDemand, 1000);
+    CHECK(host.wait_time(true, 30999) == 1);
+    CHECK(host.wait_time(true, 31000) == 0);
+    CHECK(host.wait_time(false, 60000) == INFINITE);
+    host.last_unmounted(60000);
+    CHECK(host.wait_time(true, 89999) == 1);
+    CHECK(host.wait_time(true, 90000) == 0);
+}
+
+TEST_CASE("A manual start or promotion survives the last unmount without changing installed mode") {
+    for (const auto mode : {HostMode::OnDemand, HostMode::Manual, HostMode::Installed}) {
+        Lifetime host(mode, 0);
+        if (mode != HostMode::OnDemand) CHECK(host.wait_time(true, 30000) == INFINITE);
+        host.keep_running();
+        host.keep_running();
+        host.last_unmounted(50000);
+        CHECK(host.wait_time(true, 80000) == INFINITE);
+        CHECK(host.mode() == (mode == HostMode::Installed ? HostMode::Installed : HostMode::Manual));
+    }
+}
 
 TEST_CASE("An update can be inspected as an image without its base") {
     TempDir dir;

@@ -6,7 +6,7 @@
     <Style Selector="Border#DropArea">
       <Setter Property="CornerRadius" Value="10" />
       <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="Padding" Value="20,22" />
+      <Setter Property="Padding" Value="16" />
       <Setter Property="Background" Value="#E9F6F4" />
       <Setter Property="BorderBrush" Value="#A6D6D0" />
     </Style>
@@ -15,33 +15,60 @@
       <Setter Property="BorderBrush" Value="{StaticResource Accent}" />
     </Style>
     <Style Selector="Button.row-action">
-      <Setter Property="Padding" Value="10,5" />
+      <Setter Property="Padding" Value="12,6" />
     </Style>
   </Window.Styles>
-  <Grid x:Name="Layout" Margin="20" RowDefinitions="Auto,Auto,Auto,*">
+  <Grid x:Name="Layout" Margin="16" RowDefinitions="Auto,Auto,Auto,*">
     <Border x:Name="DropArea">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
         <Path Classes="glyph" Width="26" Height="26" Data="{StaticResource DropIcon}" />
-        <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
           <TextBlock Classes="title" Text="Drop images here" />
-          <TextBlock Classes="detail" Text="APP, OPT, PACK, VHD, VHDX or JSON profiles" TextWrapping="Wrap" />
+          <TextBlock Classes="detail" Text="APP, OPT, PACK, VHD,&#160;VHDX,&#160;JSON" TextWrapping="Wrap" />
         </StackPanel>
-        <Button Grid.Column="2" Click="LoadKeys" Content="Load keys…" />
-        <Button Grid.Column="3" Classes="accent" Click="Pick" Content="Mount image…" />
+        <Button Grid.Column="2" Click="LoadKeys" Content="Load keys…" Padding="12,8" />
+        <Button Grid.Column="3" Classes="accent" Click="Pick" Content="Mount image…" Padding="12,8" />
+        <Button x:Name="MenuButton" Grid.Column="4" Width="36" Height="36" Padding="0" AutomationProperties.Name="Menu" ToolTip.Tip="Menu">
+          <Path Data="M2,2 h0.1 M8,2 h0.1 M14,2 h0.1" Width="16" Height="4" Stroke="{StaticResource Ink}" StrokeThickness="3.5" StrokeLineCap="Round" />
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" VerticalOffset="8" FlyoutPresenterClasses="app-menu" Opening="RefreshMenu">
+              <StackPanel Width="208" Spacing="4">
+                <StackPanel.Styles>
+                  <Style Selector="Button:not(.accent)">
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="HorizontalContentAlignment" Value="Left" />
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="BorderThickness" Value="0" />
+                    <Setter Property="Padding" Value="12,8" />
+                  </Style>
+                </StackPanel.Styles>
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,8,0,4" VerticalAlignment="Center">
+                  <Ellipse x:Name="ServiceIndicator" Width="8" Height="8" Fill="{StaticResource Muted}" />
+                  <TextBlock x:Name="ServiceState" Text="Checking service…" FontWeight="SemiBold" Foreground="{StaticResource Ink}" />
+                </StackPanel>
+                <Button x:Name="StartServiceItem" Content="Start service" IsVisible="False" Click="StartService" Foreground="{StaticResource Accent}" />
+                <Button x:Name="StopServiceItem" Content="Stop service" IsVisible="False" Click="StopService" Foreground="{StaticResource Accent}" />
+                <Border Height="1" Margin="12,4" Background="{StaticResource Line}" />
+                <Button Content="File associations…" Click="Associations" />
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
       </Grid>
     </Border>
     <ScrollViewer Grid.Row="1" MaxHeight="70" IsVisible="False" x:Name="MessageArea" Margin="0,12,0,0">
       <TextBlock x:Name="Message" Classes="error" />
     </ScrollViewer>
-    <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="6" Margin="0,16,0,10">
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,16,0,12">
       <TextBlock Classes="title" Text="Active mounts" VerticalAlignment="Center" />
-      <Button Grid.Column="1" Classes="row-action" Content="File associations…" Click="Associations" />
-      <Button Grid.Column="2" x:Name="SaveButton" Classes="row-action" IsEnabled="False" Content="Save profile…" Click="SaveProfile" />
-      <Button x:Name="UnmountAllButton" Grid.Column="3" Classes="row-action" IsEnabled="False" Content="Unmount all" Click="UnmountAll" />
+      <StackPanel x:Name="MountActions" Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="False">
+        <Button Classes="row-action" Content="Save profile…" Click="SaveProfile" />
+        <Button Classes="row-action" Content="Unmount all" Click="UnmountAll" />
+      </StackPanel>
     </Grid>
     <Grid Grid.Row="3">
       <Border x:Name="Empty" Classes="card">
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="9">
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
           <Path Classes="glyph" Stroke="{StaticResource Muted}" Data="{StaticResource DiskIcon}" />
           <TextBlock Classes="detail" Text="No images mounted" />
         </StackPanel>
@@ -50,12 +77,12 @@
         <ItemsControl x:Name="Mounts">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="gui:MountItem">
-              <Border Classes="card" Padding="15,12" Margin="0,0,0,6">
+              <Border Classes="card" Padding="16,10" Margin="0,0,0,8">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                  <Path Classes="glyph" Margin="0,0,5,0" Data="{StaticResource DiskIcon}" />
-                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                  <Path Classes="glyph" Margin="0,0,4,0" Data="{StaticResource DiskIcon}" />
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
                     <TextBlock Text="{Binding FileName}" ToolTip.Tip="{Binding Source}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                       <TextBlock Classes="detail" Text="{Binding Details}" />
                       <TextBlock Grid.Column="1" Classes="detail" Text="{Binding Destination}" ToolTip.Tip="{Binding Destination}" TextTrimming="PathSegmentEllipsis" />
                     </Grid>

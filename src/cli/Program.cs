@@ -118,7 +118,16 @@ static Command UnmountCommand()
 
 static Command ServiceCommand()
 {
-    var service = new Command("service", "Manage the optional Windows service.");
+    var service = new Command("service", "Manage the mount host or installed Windows service.");
+    var start = new Command("start", "Start the host or keep it running until stopped or signed out.");
+    var stop = new Command("stop", "Stop the host after all images are unmounted.");
+    var status = new Command("status", "Show whether the host is stopped, on demand, manual or installed.");
+    start.SetAction((_, token) => MountClient.StartServiceAsync(token));
+    stop.SetAction((_, token) => MountClient.StopServiceAsync(token));
+    status.SetAction(async (_, token) => Console.WriteLine((await MountClient.StatusAsync(token)).Description));
+    service.Subcommands.Add(start);
+    service.Subcommands.Add(stop);
+    service.Subcommands.Add(status);
     var install = new Command("install", "Install and start the mount service from a release folder under Program Files.");
     var uninstall = new Command("uninstall", "Remove the mount service.");
     install.SetAction((_, token) => MountClient.InstallServiceAsync(token));

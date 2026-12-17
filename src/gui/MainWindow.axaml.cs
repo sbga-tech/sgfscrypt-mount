@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -46,8 +47,7 @@ public sealed partial class MainWindow : Window
         {
             Mounts.ItemsSource = model.Rows;
             Empty.IsVisible = model.Rows.Length == 0;
-            UnmountAllButton.IsEnabled = !Empty.IsVisible;
-            SaveButton.IsEnabled = !Empty.IsVisible;
+            MountActions.IsVisible = !Empty.IsVisible;
         }
     }
 
@@ -57,6 +57,16 @@ public sealed partial class MainWindow : Window
         MessageArea.IsVisible = message.Length > 0;
     }
 
+    private void ShowService(MountStatus? status)
+    {
+        StartServiceItem.IsVisible = status?.Mode is HostMode.Stopped or HostMode.OnDemand;
+        StartServiceItem.Content = status?.Mode == HostMode.OnDemand ? "Keep running" : "Start service";
+        StopServiceItem.IsVisible = status is { CanStop: true };
+        var running = status is { Mode: not HostMode.Stopped };
+        ServiceIndicator.Fill = (IBrush)App.Current!.Resources[running ? "Accent" : "Muted"]!;
+        ServiceState.Text = status?.Description ?? "Service unavailable";
+    }
+
     private async Task RefreshAsync()
     {
         if (refreshing)
@@ -64,11 +74,14 @@ public sealed partial class MainWindow : Window
         refreshing = true;
         try
         {
-            ShowMounts(await MountClient.ListAsync());
+            var status = await MountClient.StatusAsync();
+            ShowMounts(status.Mounts);
+            ShowService(status);
             ShowError(actionError);
         }
         catch (Exception error)
         {
+            ShowService(null);
             ShowError(error.Message);
         }
         finally
@@ -147,8 +160,25 @@ public sealed partial class MainWindow : Window
         await ProfilePicker.SaveAsync(this, Profile.FromMounts(current));
     });
 
-    private async void Associations(object? sender, RoutedEventArgs e) =>
+    private async void RefreshMenu(object? sender, EventArgs e) => await RefreshAsync();
+
+    private async void StartService(object? sender, RoutedEventArgs e)
+    {
+        MenuButton.Flyout!.Hide();
+        await RunAsync(() => MountClient.StartServiceAsync());
+    }
+
+    private async void StopService(object? sender, RoutedEventArgs e)
+    {
+        MenuButton.Flyout!.Hide();
+        await RunAsync(() => MountClient.StopServiceAsync());
+    }
+
+    private async void Associations(object? sender, RoutedEventArgs e)
+    {
+        MenuButton.Flyout!.Hide();
         await RunAsync(() => new AssociationsWindow().ShowDialog(this));
+    }
 
     private async void Open(object? sender, RoutedEventArgs e)
     {

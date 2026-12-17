@@ -7,7 +7,7 @@
 
 int wmain(int argc, wchar_t** argv) {
     if (argc != 2) {
-        std::cerr << "Usage: sgfscrypthost inspect|run|install|uninstall|service\n";
+        std::cerr << "Usage: sgfscrypthost inspect|run|start|keep|stop|install|uninstall|service\n";
         return 2;
     }
     if (!SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_APPLICATION_DIR)) return 1;
