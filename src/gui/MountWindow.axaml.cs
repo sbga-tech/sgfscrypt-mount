@@ -85,6 +85,11 @@ public sealed partial class MountWindow : Window
 
     private async void Retry(object? sender, RoutedEventArgs e) => await InspectAsync(Model.Request);
 
+    private async void LoadKeys(object? sender, RoutedEventArgs e) => await RunAsync("", async () =>
+    {
+        if (await KeyFile.LoadAsync(this)) await ReadAsync(Model.Request);
+    });
+
     private void ShowInfo(MountRequest request, ImageInfo info)
     {
         if (string.IsNullOrEmpty(Destination.Text) || (Model.Request.At is null && Destination.Text == Model.Info?.Destination))

@@ -55,6 +55,7 @@ struct ChoiceRequired : std::runtime_error {
 Request parse_request(const Json& request);
 Resolution resolve(const Request& request, const sgfscrypt::Metadata& top);
 std::shared_ptr<sgfscrypt::Image> open_image(const Path& image, const sgfscrypt::Metadata& header);
+void validate_keys(const Path& path);
 Json info(const Request& request);
 Json failure(const std::exception& error);
 }

@@ -1,7 +1,6 @@
 #include "request.h"
 #include "windows.h"
 #include "disk/disk.h"
-#include <ShlObj.h>
 #include <algorithm>
 #include <charconv>
 #include <fstream>
@@ -199,41 +198,60 @@ Resolution resolve(const Request& request, const sgfscrypt::Metadata& top) {
     return result;
 }
 
-static Path system_keys() {
-    PWSTR directory = nullptr;
-    if (FAILED(SHGetKnownFolderPath(FOLDERID_ProgramData, KF_FLAG_DONT_VERIFY, nullptr, &directory)))
-        throw std::runtime_error("Cannot locate ProgramData");
-    std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> owned(directory, CoTaskMemFree);
-    return Path(directory) / L"sgfscrypt" / L"keys.json";
-}
+struct KeyError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 
 static void decode(const Json& item, const char* name, std::array<uint8_t, 16>& out) {
-    const auto hex = field(item, name);
-    if (hex.size() != 32) throw std::runtime_error(std::string(name) + " must be 32 hexadecimal digits");
+    const auto it = item.find(name);
+    if (it == item.end() || !it->is_string() || it->get_ref<const std::string&>().size() != 32)
+        throw KeyError(std::string(name) + " must be 32 hexadecimal digits");
+    const auto& hex = it->get_ref<const std::string&>();
     for (size_t i = 0; i < out.size(); ++i) {
         const auto start = hex.data() + 2 * i;
         auto result = std::from_chars(start, start + 2, out[i], 16);
-        if (result.ec != std::errc{} || result.ptr != start + 2) throw std::runtime_error(std::string("Invalid hexadecimal ") + name);
+        if (result.ec != std::errc{} || result.ptr != start + 2) throw KeyError(std::string("Invalid hexadecimal ") + name);
+    }
+}
+
+static sgfscrypt::Key decode_key(const Json& item) {
+    sgfscrypt::Key key;
+    decode(item, "key", key.key);
+    decode(item, "iv", key.iv);
+    return key;
+}
+
+static Json read_keys(const Path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) throw KeyError("Cannot open the selected key file.");
+    auto keys = Json::parse(input, nullptr, false);
+    if (!keys.is_object()) throw KeyError("Expected a JSON object containing image keys.");
+    if (keys.contains("keys")) {
+        auto entries = std::move(keys.at("keys"));
+        if (!entries.is_object()) throw KeyError("Expected an object in the keys field.");
+        return entries;
+    }
+    return keys;
+}
+
+void validate_keys(const Path& path) {
+    const auto keys = read_keys(path);
+    if (keys.empty()) throw KeyError("The selected file contains no keys.");
+    for (const auto& [id, item] : keys.items()) {
+        if (id.empty()) throw KeyError("A key identifier is empty.");
+        (void)decode_key(item);
     }
 }
 
 std::shared_ptr<sgfscrypt::Image> open_image(const Path& image, const sgfscrypt::Metadata& header) {
-    for (const auto& path : {executable().parent_path() / L"keys.json", system_keys()}) {
-        std::ifstream input(path, std::ios::binary);
-        if (!input) continue;
-        const auto keys = Json::parse(input, nullptr, false);
-        if (!keys.is_object()) throw std::runtime_error("Invalid key file: " + text(path));
-        const auto& entries = keys.contains("keys") ? keys.at("keys") : keys;
-        const auto it = entries.find(header.selector);
-        if (it == entries.end()) continue;
-        sgfscrypt::Key key;
-        decode(*it, "key", key.key);
-        decode(*it, "iv", key.iv);
-        auto opened = std::make_shared<sgfscrypt::Image>(image.wstring(), key);
-        if (opened->metadata().selector != header.selector) throw std::runtime_error("Image changed during opening");
-        return opened;
-    }
-    throw std::runtime_error("No key for " + header.selector + ". Put keys.json beside sgfscrypthost.exe or in " + text(system_keys().parent_path()) + ".");
+    const auto path = executable().parent_path() / L"keys.json";
+    if (!fs::exists(path)) throw KeyError("No key for " + header.selector + ". Put keys.json beside sgfscrypthost.exe.");
+    const auto keys = read_keys(path);
+    const auto it = keys.find(header.selector);
+    if (it == keys.end()) throw KeyError("No key for " + header.selector + " in keys.json.");
+    auto opened = std::make_shared<sgfscrypt::Image>(image.wstring(), decode_key(*it));
+    if (opened->metadata().selector != header.selector) throw std::runtime_error("Image changed during opening");
+    return opened;
 }
 
 Json info(const Request& request) {
@@ -253,6 +271,9 @@ Json info(const Request& request) {
             auto image = open_image(request.image, metadata);
             result["filesystem"] = sgfscrypt::Disk::filesystem(*image);
             sgfscrypt::Disk::require_runtime();
+        } catch (const KeyError& error) {
+            result["keyRequired"] = metadata.selector;
+            result["warning"] = error.what();
         } catch (const std::runtime_error& error) {
             result["warning"] = error.what();
         }

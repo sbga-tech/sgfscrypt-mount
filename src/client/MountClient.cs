@@ -16,6 +16,15 @@ public static class MountClient
     public static async Task<ImageInfo> InfoAsync(MountRequest request, CancellationToken cancellationToken = default)
     {
         var data = await PrepareAsync("info", request, cancellationToken).ConfigureAwait(false);
+        var reply = await InspectAsync(data, cancellationToken).ConfigureAwait(false);
+        return reply.Info ?? throw new InvalidDataException("The mount host did not return image information.");
+    }
+
+    public static Task ValidateKeysAsync(string path) =>
+        InspectAsync(Protocol.Encode(new Request("validateKeys") { Image = path }), CancellationToken.None);
+
+    private static async Task<Response> InspectAsync(byte[] data, CancellationToken cancellationToken)
+    {
         using var process = Start(new ProcessStartInfo(Host, "inspect")
         {
             UseShellExecute = false,
@@ -29,7 +38,7 @@ public static class MountClient
         var reply = await Protocol.ReadAsync(process.StandardOutput.BaseStream, cancellationToken).ConfigureAwait(false);
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         CheckExit(process);
-        return reply.Info ?? throw new InvalidDataException("The mount host did not return image information.");
+        return reply;
     }
 
     public static async Task<MountedImage> MountAsync(MountRequest request, CancellationToken cancellationToken = default)

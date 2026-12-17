@@ -15,6 +15,7 @@ public sealed partial class BatchWindow : Window
     private bool busy;
     private bool mounting;
     private bool cancelled;
+    private int keyRevision = KeyFile.Revision;
 
     public BatchWindow() => InitializeComponent();
 
@@ -108,6 +109,7 @@ public sealed partial class BatchWindow : Window
         if (busy || cancelled) return;
         validation.Stop();
         busy = true;
+        KeyNotice.IsEnabled = false;
         Submit.IsEnabled = SaveButton.IsEnabled = false;
         Message.IsVisible = false;
         try
@@ -125,13 +127,37 @@ public sealed partial class BatchWindow : Window
             Entries.IsEnabled = true;
             Status.Text = "";
             var selected = Pending();
+            var missing = selected.Select(row => row.Info?.KeyRequired).OfType<string>().Where(id => id.Length > 0).Distinct().ToArray();
+            KeyNotice.IsEnabled = true;
+            KeyNotice.IsVisible = missing.Length > 0;
+            KeyWarning.Text = $"Keys required: {string.Join(", ", missing)}";
             Submit.Content = $"Mount selected ({selected.Length})";
             Submit.IsEnabled = SaveButton.IsEnabled = selected.Length > 0 && selected.All(row => row.CanMount);
         }
     }
 
+    private async void LoadKeys(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        if (await KeyFile.LoadAsync(this)) await RefreshAsync();
+    });
+
+    private async void RetryKeys(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
+    {
+        InvalidateKeys();
+        await RefreshAsync();
+    });
+
+    private void InvalidateKeys()
+    {
+        keyRevision = KeyFile.Revision;
+        foreach (var row in rows)
+            if (!row.Mounted && row.Info is { Type: not ("vhd" or "vhdx") })
+                row.Inspected(null, null);
+    }
+
     private async Task RefreshAsync()
     {
+        if (keyRevision != KeyFile.Revision) InvalidateKeys();
         var selected = Pending();
         var unread = selected.Where(row => row.Info is null && row.InspectProblem is null).ToArray();
         Entries.IsEnabled = unread.Length == 0;

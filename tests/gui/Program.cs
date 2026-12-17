@@ -58,7 +58,7 @@ var missing = new MountModel(request, 1, images.Count) { Info = info };
 if (missing.CanMount || missing.WithParent(first).Parents is not [first, parent])
     throw new InvalidOperationException("A missing ancestor must be resolved before the nearer parent.");
 Capture(new MountWindow(missing), "missing");
-var needsKey = missing with { Info = info with { Warning = "No key for ABCD. Put keys.json beside sgfscrypthost.exe or in C:\\ProgramData\\sgfscrypt.", Missing = "" } };
+var needsKey = missing with { Info = info with { Warning = "No key for ABCD in keys.json.", KeyRequired = "ABCD", Missing = "" } };
 if (needsKey.CanMount) throw new InvalidOperationException("The mount dialog must wait for the missing key.");
 Capture(new MountWindow(needsKey), "key");
 var selection = new MountWindow(missing);

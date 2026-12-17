@@ -10,26 +10,27 @@
   </Window.Styles>
   <Grid x:Name="Form" RowDefinitions="*,Auto,Auto">
     <ScrollViewer>
-      <StackPanel Margin="20,20,20,12" Spacing="16">
-        <Border Classes="card" Padding="16,14">
-          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+      <StackPanel Margin="16,16,16,12" Spacing="16">
+        <Border Classes="card" Padding="12">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
             <Path Classes="glyph" Width="25" Height="25" Data="{StaticResource DiskIcon}" />
-            <StackPanel Grid.Column="1" Spacing="3">
+            <StackPanel Grid.Column="1" Spacing="4">
               <TextBlock Classes="title" Text="{Binding FileName}" TextWrapping="Wrap" />
               <TextBlock Classes="detail" Text="{Binding Folder}" ToolTip.Tip="{Binding Folder}" TextTrimming="PathSegmentEllipsis" />
               <TextBlock Text="{Binding Details}" Foreground="{StaticResource Accent}" TextWrapping="Wrap" FontSize="13" />
             </StackPanel>
           </Grid>
         </Border>
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasWarning}">
-          <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" Foreground="#8B4E00" />
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding HasWarning}">
+          <TextBlock Text="{Binding Warning}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#8B4E00" />
           <Button Grid.Column="1" Content="Retry" Click="Retry" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Content="Load keys…" Click="LoadKeys" IsVisible="{Binding NeedsKey}" VerticalAlignment="Center" />
         </Grid>
-        <StackPanel IsVisible="{Binding HasMode}" Orientation="Horizontal" Spacing="22">
+        <StackPanel IsVisible="{Binding HasMode}" Orientation="Horizontal" Spacing="20">
           <RadioButton GroupName="Mode" IsChecked="{Binding Contents, Mode=OneWay}" Content="Contents" IsCheckedChanged="ChangeMode" />
           <RadioButton x:Name="ImageMode" GroupName="Mode" IsChecked="{Binding !Contents, Mode=OneWay}" Content="Image" IsCheckedChanged="ChangeMode" />
         </StackPanel>
-        <StackPanel Spacing="6">
+        <StackPanel Spacing="8">
           <TextBlock Classes="label" Text="Drive or folder" />
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBox x:Name="Destination" AutomationProperties.Name="Drive or folder" TextChanged="Validate"
@@ -37,7 +38,7 @@
             <Button Grid.Column="1" Content="Browse…" Click="PickFolder" />
           </Grid>
         </StackPanel>
-        <StackPanel IsVisible="{Binding ShowParent}" Spacing="6">
+        <StackPanel IsVisible="{Binding ShowParent}" Spacing="8">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <TextBlock Classes="label" Text="{Binding ParentLabel}" TextWrapping="Wrap" />
             <Button Grid.Column="1" Content="{Binding ParentAction}" Click="PickParent" />
@@ -47,19 +48,19 @@
           <ItemsControl IsVisible="{Binding HasParents}" ItemsSource="{Binding Info.Parents}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
-                <TextBlock Classes="detail" Text="{Binding .}" ToolTip.Tip="{Binding .}" TextTrimming="PathSegmentEllipsis" />
+                <TextBlock Classes="detail" Margin="0,2" Text="{Binding .}" ToolTip.Tip="{Binding .}" TextTrimming="PathSegmentEllipsis" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
-        <StackPanel IsVisible="{Binding HasDisks}" Spacing="6">
+        <StackPanel IsVisible="{Binding HasDisks}" Spacing="8">
           <TextBlock Classes="label" Text="Virtual hard disk" />
           <ComboBox x:Name="Disks" ItemsSource="{Binding Disks}" PlaceholderText="Choose a virtual hard disk"
                     AutomationProperties.Name="Virtual hard disk" SelectionChanged="Validate" />
         </StackPanel>
         <Expander x:Name="Advanced" Header="Advanced" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
           <StackPanel Spacing="8">
-            <StackPanel Spacing="6" IsVisible="{Binding Contents}">
+            <StackPanel Spacing="8" IsVisible="{Binding Contents}">
               <TextBlock Classes="label" Text="Child disk" />
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBox x:Name="Child" AutomationProperties.Name="Child disk" PlaceholderText="Optional VHD or VHDX" />
@@ -75,22 +76,22 @@
               </Grid>
               <Button Content="Connect" Click="Connect" HorizontalAlignment="Right" />
             </StackPanel>
-            <HyperlinkButton NavigateUri="https://github.com/winfsp/winfsp" Padding="0" FontSize="12">
+            <HyperlinkButton NavigateUri="https://github.com/winfsp/winfsp" Padding="0,4" MinHeight="32" FontSize="12">
               <TextBlock TextWrapping="Wrap" Text="WinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos" />
             </HyperlinkButton>
           </StackPanel>
         </Expander>
       </StackPanel>
     </ScrollViewer>
-    <ScrollViewer Grid.Row="1" MaxHeight="90" IsVisible="False" x:Name="MessageArea" Margin="20,0,20,12">
+    <ScrollViewer Grid.Row="1" MaxHeight="90" IsVisible="False" x:Name="MessageArea" Margin="16,0,16,12">
       <TextBlock x:Name="Message" Classes="error" />
     </ScrollViewer>
-    <Border Grid.Row="2" Padding="20,14" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White">
-      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+    <Border Grid.Row="2" Padding="16,12" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Background="White">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
         <TextBlock x:Name="Status" Classes="detail" VerticalAlignment="Center" />
-        <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="Cancel" MinWidth="86" />
+        <Button Grid.Column="1" Content="Cancel" IsCancel="True" Click="Cancel" MinWidth="88" />
         <Button Grid.Column="2" x:Name="Submit" Classes="accent" Content="Mount" IsDefault="True"
-                IsEnabled="False" MinWidth="94" Click="Mount" />
+                IsEnabled="False" MinWidth="96" Click="Mount" />
       </Grid>
     </Border>
   </Grid>

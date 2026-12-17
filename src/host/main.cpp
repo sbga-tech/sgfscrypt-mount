@@ -18,8 +18,15 @@ int wmain(int argc, wchar_t** argv) {
         host::Json result;
         try {
             auto request = host::Json::parse(std::cin);
-            if (request.at("command") != "info") throw std::invalid_argument("Expected info request");
-            result = host::info(host::parse_request(request));
+            const auto& operation = request.at("command");
+            if (operation == "info") {
+                result = host::info(host::parse_request(request));
+            } else if (operation == "validateKeys") {
+                host::validate_keys(host::path_of(request.at("image").get<std::string>()));
+                result = {{"ok", true}};
+            } else {
+                throw std::invalid_argument("Unknown inspection request");
+            }
         } catch (const std::exception& e) {
             result = host::failure(e);
         }

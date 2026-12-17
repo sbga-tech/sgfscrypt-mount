@@ -34,6 +34,7 @@ public sealed record ImageInfo
     public string[] Choices { get; set; } = [];
     public string Missing { get; set; } = "";
     public string Warning { get; set; } = "";
+    public string KeyRequired { get; set; } = "";
 }
 
 public sealed record MountedImage

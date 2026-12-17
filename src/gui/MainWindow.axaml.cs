@@ -98,6 +98,8 @@ public sealed partial class MainWindow : Window
         await RefreshAsync();
     }
 
+    private async void LoadKeys(object? sender, RoutedEventArgs e) => await RunAsync(() => KeyFile.LoadAsync(this));
+
     private async void Pick(object? sender, RoutedEventArgs e) => await RunAsync(async () =>
     {
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions

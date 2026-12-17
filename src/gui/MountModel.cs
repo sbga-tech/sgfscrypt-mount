@@ -27,6 +27,7 @@ public sealed record MountModel(MountRequest Request, int Position, int Count)
     public string[] Choices => Info?.Choices ?? [];
     public string Warning => Info?.Warning ?? "";
     public bool HasWarning => Warning.Length > 0;
+    public bool NeedsKey => Info is { KeyRequired.Length: > 0 };
     public string Details => Info is null ? "" : string.Join("  ·  ", new[]
     {
         Info.Type.ToUpperInvariant(), Info.Game, Info.Platform, Info.Version, Info.Date,

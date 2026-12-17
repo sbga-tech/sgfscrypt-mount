@@ -20,13 +20,14 @@
   </Window.Styles>
   <Grid x:Name="Layout" Margin="20" RowDefinitions="Auto,Auto,Auto,*">
     <Border x:Name="DropArea">
-      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
         <Path Classes="glyph" Width="26" Height="26" Data="{StaticResource DropIcon}" />
         <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
           <TextBlock Classes="title" Text="Drop images here" />
           <TextBlock Classes="detail" Text="APP, OPT, PACK, VHD, VHDX or JSON profiles" TextWrapping="Wrap" />
         </StackPanel>
-        <Button Grid.Column="2" Classes="accent" Click="Pick" Content="Mount image…" />
+        <Button Grid.Column="2" Click="LoadKeys" Content="Load keys…" />
+        <Button Grid.Column="3" Classes="accent" Click="Pick" Content="Mount image…" />
       </Grid>
     </Border>
     <ScrollViewer Grid.Row="1" MaxHeight="70" IsVisible="False" x:Name="MessageArea" Margin="0,12,0,0">

@@ -55,7 +55,7 @@ public sealed class BatchRow : INotifyPropertyChanged
     public bool Editable => !Mounted;
     public bool ShowMode => Editable && model.HasMode;
     public string ModeLabel => ModeIndex == 0 ? "Contents" : "Image";
-    public string Error => InspectProblem ?? destinationError ?? mountError ?? "";
+    public string Error => (model.NeedsKey ? null : InspectProblem) ?? destinationError ?? mountError ?? "";
     public bool HasError => Pending && Error.Length > 0;
 
     public bool Selected
