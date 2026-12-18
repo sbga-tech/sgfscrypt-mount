@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: ./.github/actions/build-windows
+
+  release:
+    needs: build
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows x64 ZIP
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: windows-package
+          path: release
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $zip = Join-Path $PWD 'release\sgfscrypt-mount-win-x64.zip'
+          if (!(Test-Path -LiteralPath $zip -PathType Leaf)) { throw "Release ZIP was not downloaded: $zip" }
+          gh release create $env:TAG $zip `
+            --repo $env:GITHUB_REPOSITORY `
+            --title "sgfscrypt-mount $env:TAG" `
+            --generate-notes

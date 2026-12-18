@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 project(sgfscrypt-mount LANGUAGES CXX)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "Use the x64 Microsoft C++ toolchain")
@@ -29,6 +30,8 @@ if(BUILD_TESTING)
     add_subdirectory(tests/core)
 endif()
 if(SGFSCRYPT_MOUNTER)
+    add_library(gui_crt STATIC src/gui/static_crt.cpp)
+    target_compile_options(gui_crt PRIVATE /Zl)
     single_header(nlohmann_json nlohmann/json.hpp
         https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp
         aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63)

@@ -7,6 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <SelfContained>true</SelfContained>
     <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StaticGraphics Condition="'$(Configuration)' == 'Release' and '$(_IsPublishing)' == 'true'">true</StaticGraphics>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <RootNamespace>SgFscrypt.Gui</RootNamespace>
@@ -17,4 +20,20 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.4" />
     <ProjectReference Include="../client/SgFscrypt.Client.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(StaticGraphics)' == 'true'">
+    <PackageReference Include="StaticLink.Avalonia" Version="3.119.4.1" PrivateAssets="all" />
+    <NativeLibrary Include="$(MSBuildProjectDirectory)/../../build/native/$(Configuration)/gui_crt.lib" />
+    <LinkerArg Include="/NODEFAULTLIB:vcruntime.lib;/WX" />
+  </ItemGroup>
+  <Target Name="ExcludeAngleLibraries" AfterTargets="StaticLinkAvaloniaAddZigRuntime" Condition="'$(StaticGraphics)' == 'true'">
+    <ItemGroup>
+      <NativeLibrary Remove="@(NativeLibrary)" Condition="'%(NativeLibrary.Filename)' == 'libGLESv2_static' or '%(NativeLibrary.Filename)' == 'libEGL_static' or '%(NativeLibrary.Filename)' == 'libANGLE_static'" />
+    </ItemGroup>
+  </Target>
+  <Target Name="ExcludeAngleImports" AfterTargets="StaticLinkAvaloniaAddWindowsDirectPInvokes" Condition="'$(StaticGraphics)' == 'true'">
+    <ItemGroup>
+      <DirectPInvoke Remove="av_libglesv2;libGLESv2;av_libglesv2.dll;libGLESv2.dll" />
+      <DirectPInvokeList Remove="$(_StaticLinkAvaloniaDirectPInvokeList)" />
+    </ItemGroup>
+  </Target>
 </Project>
